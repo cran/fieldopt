@@ -92,6 +92,7 @@ print.fieldopt_dual_frame <- function(x, ...) {
   cli::cli_text("{if (x$mode == 'variance') 'Minimum cost for target variance' else 'Minimum variance for budget'} {signif(x$target, 4)}: n_A = {x$n_a} (frame A, cost {signif(x$cost_a, 4)}/unit), n_B = {x$n_b} (frame B, cost {signif(x$cost_b, 4)}/unit), theta = {round(x$theta, 3)}{if (x$theta_fixed) ' (fixed)' else ' (optimised)'}.")
   cli::cli_text("Cost {signif(x$cost, 4)}; variance {signif(x$variance, 4)} (frame A {signif(x$variance_a, 3)}, frame B {signif(x$variance_b, 3)}); CV {signif(100 * x$cv, 3)}% of the total {signif(x$total, 4)}.")
   cli::cli_text("Expected overlap units: {round(x$overlap_a, 1)} in the A sample, {round(x$overlap_b, 1)} in the B sample{if (x$bounded) '; a bound on a sample size was active' else ''}.")
+  if (!is.null(x$n_a_selected)) cli::cli_text("With call-backs in frame A: select {x$n_a_selected} units to complete {x$n_a} ({signif(100 * x$completion, 3)}% completed).")
   invisible(x)
 }
 
@@ -154,6 +155,7 @@ two_stage_allocation <- function(n_primary, m_secondary, s2_between, s2_within, 
 print.fieldopt_two_stage <- function(x, ...) {
   cli::cli_h1("Two-stage allocation")
   cli::cli_text("n = {x$n} primary units with m = {x$m} secondary units each (optimal m {round(x$m_optimal, 2)}): cost {signif(x$cost, 4)}, variance of the total {signif(x$variance_total, 4)} (SE {signif(x$se_total, 4)}{if (!is.na(x$cv)) paste0(', CV ', signif(100 * x$cv, 3), '%') else ''}){if (x$bounded) '; a bound was active' else ''}.")
+  if (!is.null(x$n_selected)) cli::cli_text("With call-backs: select {x$n_selected} primary units to complete {x$n} ({signif(100 * x$completion, 3)}% completed).")
   invisible(x)
 }
 

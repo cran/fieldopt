@@ -31,7 +31,7 @@ test_that("the multiplicity estimator is unbiased for the total", {
   one <- function(seed) {
     s <- select_units(cells, n = c(low = 10, mid = 15, high = 25), strata = "intensity", seed = seed)
     p <- select_points(s, points_per_cell = ppc, cell_size = 1, seed = seed)
-    eh <- expected_hits(areas, s, points_per_cell = ppc, cell_size = 1)
+    eh <- point_expected_hits(areas, s, points_per_cell = ppc, cell_size = 1)
     set.seed(seed + 1000)
     hit <- runif(nrow(p)) < 0.6
     hits <- data.frame(unit = p$unit[hit], establishment = paste0("e", p$unit[hit]))
@@ -44,9 +44,21 @@ test_that("the multiplicity estimator is unbiased for the total", {
   expect_equal(mean(est[1, ]), truth, tolerance = 0.02)
   expect_equal(mean(est[2, ]), var(est[1, ]), tolerance = 0.6)
   s <- select_units(cells, n = 50, seed = 1)
-  eh <- expected_hits(areas, s, points_per_cell = 9, cell_size = 1)
+  eh <- point_expected_hits(areas, s, points_per_cell = 9, cell_size = 1)
   expect_equal(eh$expected_hits, rep(0.125 * 9 * 0.6, 400))
   expect_error(point_estimator(data.frame(unit = "zz", establishment = "e", y = 1, expected_hits = 1), s), "unsampled|needs")
+})
+
+test_that("the deprecated expected_hits alias warns and delegates", {
+  cells <- expand.grid(x = 1:5, y = 1:5)
+  cells$unit <- paste0("c", seq_len(nrow(cells)))
+  s <- select_units(cells, n = 5, seed = 1)
+  areas <- data.frame(establishment = paste0("e", cells$unit), unit = cells$unit, area = 0.5)
+  expect_warning(
+    old <- expected_hits(areas, s, points_per_cell = 4, cell_size = 1),
+    "point_expected_hits"
+  )
+  expect_equal(old, point_expected_hits(areas, s, points_per_cell = 4, cell_size = 1))
 })
 
 test_that("segment estimators reduce to the HT total of the segment values", {

@@ -1,6 +1,7 @@
 # fieldopt <img src="man/figures/logo.png" align="right" height="139" alt="fieldopt hex logo" />
 
 <!-- badges: start -->
+[![CRAN status](https://www.r-pkg.org/badges/version/fieldopt)](https://CRAN.R-project.org/package=fieldopt)
 [![R-CMD-check](https://github.com/castlaboratory/fieldopt/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/castlaboratory/fieldopt/actions/workflows/R-CMD-check.yaml)
 [![Codecov](https://codecov.io/gh/castlaboratory/fieldopt/graph/badge.svg)](https://app.codecov.io/gh/castlaboratory/fieldopt)
 [![Lifecycle: experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](https://lifecycle.r-lib.org/articles/stages.html#experimental)
@@ -29,6 +30,10 @@ inside them) and a list frame needs.
   set A instances, largest gap 0.15%), with the Held-Karp bound and a proof of
   optimality when it closes;
   `engine = "vrpr"` hands the same problem to the PyVRP solver.
+- `route_callbacks()` routes the repeat visits to the units a visit could not
+  complete, call after call, and prices them: fewer units but sparser, so
+  travel falls more slowly than the number of visits (the extra square-root
+  terms of Hansen, Hurwitz and Madow, here measured by routing).
 - `schedule_fieldwork()` solves the multi-depot problem of several bases
   with their teams and days (assignment, routes and the number of team-days
   at once) and distributes the routes over the teams and the days available:
@@ -41,7 +46,7 @@ inside them) and a list frame needs.
   replicates, by the cube method balanced on auxiliaries, or by simple random
   sampling; `spatial_balance()` measures how evenly a sample covers the
   territory.
-- `select_points()`, `expected_hits()` and `point_estimator()` implement
+- `select_points()`, `point_expected_hits()` and `point_estimator()` implement
   point sampling inside the selected cells and the multiplicity estimator
   (each hit of an establishment counts, divided by its expected hits).
 - `segment_estimator()` gives the closed, open and weighted segment
@@ -52,14 +57,19 @@ inside them) and a list frame needs.
   estimated weight; Fuller-Burmeister).
 - `frame_allocation()` allocates across strata for a target variance or a
   budget; `multivariate_allocation()` does it for several study variables at
-  once (Bethel); `dual_frame_allocation()` is Hartley's allocation for an
+  once (Bethel), with targets for the whole population and for every domain
+  (each region and the country); `compromise_allocation()` shares one budget among several
+  variables and reports what each gives up against its own optimum (minimax,
+  weighted or average); `dual_frame_allocation()` is Hartley's allocation for an
   area frame plus a list frame with overlap, with the optimal mixing weight
   or the screening design; `two_stage_allocation()` is Cochran's two-stage
   allocation with the cost function `c1 n + c2 n m`. `tidy()` and `glance()`
   read them all.
-- `routed_unit_cost()`, `two_stage_design()` and `dual_frame_design()` close
-  the loop: the cost of an area unit is measured by routing a sample of the
-  allocated size, and the allocation is repeated until it stabilises.
+- `routed_unit_cost()`, `two_stage_design()`, `dual_frame_design()` and
+  `compromise_design()` close the loop: the cost of an area unit is measured by routing a sample of the
+  allocated size, and the allocation is repeated until it stabilises; with a
+  `contact_rate` below one the cost includes the call-backs and the sample
+  sizes count the units completed.
 - `point_design_effect()` simulates the whole area design (cells, points,
   hits, estimator) and returns the bias, the variance and the design effect
   of point sampling, the `deff_a` the dual-frame allocation asks for.
@@ -77,8 +87,15 @@ its own from Rust or from other languages.
 
 ## Installation
 
-The development version needs a Rust toolchain (`cargo` and `rustc` 1.70 or
-later, from <https://rustup.rs>):
+From CRAN:
+
+```r
+install.packages("fieldopt")
+```
+
+Installing from source — including the development version from GitHub —
+needs a Rust toolchain (`cargo` and `rustc` 1.70 or later, from
+<https://rustup.rs>):
 
 ```r
 # install.packages("pak")

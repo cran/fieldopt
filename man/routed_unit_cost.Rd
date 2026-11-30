@@ -19,7 +19,9 @@ routed_unit_cost(
   max_stops = Inf,
   n_rep = 10,
   iterations = 100,
-  seed = 1
+  seed = 1,
+  contact_rate = 1,
+  max_calls = 1
 )
 }
 \arguments{
@@ -55,10 +57,21 @@ coordinates otherwise).}
 \item{iterations}{GRASP iterations per routing.}
 
 \item{seed}{Seed.}
+
+\item{contact_rate}{Probability that a visit completes a unit: a single
+number, or the name of a column of \code{frame} with one probability per
+unit. Below 1, the field work is routed with call-backs
+(\code{\link[=route_callbacks]{route_callbacks()}}).}
+
+\item{max_calls}{Maximum number of calls to a unit when \code{contact_rate} is
+below 1 (1 for no call-backs: the units not completed at the first
+visit are lost).}
 }
 \value{
 A one-row tibble: \code{n}, \code{cost_per_unit}, \code{travel_per_unit},
-\code{cost_mean}, \code{routes_mean}, \code{n_rep}.
+\code{cost_mean}, \code{routes_mean}, \code{n_rep}; with call-backs (\code{contact_rate}
+below 1) also \code{visits_mean} and \code{completed_mean}, and \code{cost_per_unit}
+is the cost per unit completed.
 }
 \description{
 Selects \code{n} units from the frame \code{n_rep} times, routes each sample from

@@ -9,7 +9,11 @@ multivariate_allocation(
   sd,
   target_variance = NULL,
   target_cv = NULL,
-  totals = NULL
+  totals = NULL,
+  domain = NULL,
+  domain_cv = NULL,
+  domain_variance = NULL,
+  mean = NULL
 )
 }
 \arguments{
@@ -19,17 +23,35 @@ and one standard-deviation column per study variable.}
 \item{sd}{Names of the standard-deviation columns, one per variable.}
 
 \item{target_variance}{Target variance of each variable's total, in the
-order of \code{sd} (give this or \code{target_cv}).}
+order of \code{sd} (give this or \code{target_cv}; neither is needed when domain
+targets are given).}
 
 \item{target_cv}{Target coefficient of variation of each total; needs
-\code{totals}.}
+\code{totals} (or \code{mean}).}
 
 \item{totals}{Population totals of the variables, for \code{target_cv}.}
+
+\item{domain}{Optional column of \code{strata} with the domain of each stratum
+(strata are nested in domains).}
+
+\item{domain_cv}{Target coefficient of variation of each variable's total
+within every domain: one number for all variables or one per variable;
+needs \code{mean}.}
+
+\item{domain_variance}{Target variance of each variable's total within
+every domain, instead of \code{domain_cv}: one number or one per variable.}
+
+\item{mean}{Names of the columns with the stratum means of the variables,
+in the order of \code{sd}: the total of a domain is \code{sum(size * mean)} over
+its strata.}
 }
 \value{
 The strata with a column \code{n}, of class
 \code{fieldopt_multi_allocation}, with attributes \code{cost}, \code{targets},
-\code{attained} (variance of each variable), \code{multipliers}, \code{bounded}.
+\code{attained} (variance of each variable), \code{multipliers}, \code{bounded}. With
+domains, the targets of the domains are named \code{variable[domain]} and
+the attribute \code{constraints} is a tibble with one row per target
+(\code{variable}, \code{domain}, \code{target}, \code{attained}, \code{cv}, \code{multiplier}).
 }
 \description{
 Minimum cost \verb{sum c_h n_h} such that the variance of the estimated total
@@ -37,6 +59,15 @@ of every study variable is at most its target (Bethel 1989; Chromy 1987).
 This is \code{\link[=frame_allocation]{frame_allocation()}} with one constraint per variable: a survey
 that must estimate several crops, or a crop and the number of farms, with
 stated precisions. The multipliers tell which constraints bind.
+}
+\details{
+Precision is often required for parts of the population as well as for
+the whole (each region and the country). With \code{domain} naming the domain
+of every stratum, \code{domain_cv} (or \code{domain_variance}) sets a target for the
+total of each variable \strong{in every domain}: one more constraint per
+variable and domain, on the strata of that domain alone. The targets for
+the whole population are then optional. The domain totals that the
+coefficients of variation refer to come from the stratum means in \code{mean}.
 }
 \examples{
 strata <- data.frame(
@@ -46,6 +77,17 @@ strata <- data.frame(
 multivariate_allocation(strata,
   sd = c("sd_corn", "sd_cattle"),
   target_cv = c(0.05, 0.08), totals = c(90000, 60000)
+)
+# a target for the whole and one for every region
+regions <- data.frame(
+  stratum = c("n-high", "n-low", "s-high", "s-low"),
+  region = c("north", "north", "south", "south"),
+  size = c(200, 900, 400, 1500), cost = c(260, 170, 220, 140),
+  sd_corn = c(40, 9, 30, 6), mean_corn = c(90, 12, 70, 10)
+)
+multivariate_allocation(regions,
+  sd = "sd_corn", mean = "mean_corn",
+  target_cv = 0.03, domain = "region", domain_cv = 0.04
 )
 }
 \references{

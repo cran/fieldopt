@@ -205,7 +205,7 @@ print.fieldopt_sample <- function(x, ...) {
 #' draws `points_per_cell` uniform random points inside each sampled cell. In
 #' the field, each point identifies the field (and so the establishment) it
 #' falls on; an establishment can be hit several times. The point density of
-#' a cell, `pi * points / area`, is what [expected_hits()] and
+#' a cell, `pi * points / area`, is what [point_expected_hits()] and
 #' [point_estimator()] need.
 #'
 #' @param sample A `fieldopt_sample` of cells with coordinate columns giving
@@ -337,7 +337,7 @@ autoplot.fieldopt_sample <- function(object, ...) {
 #' @param cell_size As in [select_points()].
 #' @return A tibble with `establishment` and `expected_hits`.
 #' @export
-expected_hits <- function(areas, sample, points_per_cell, cell_size) {
+point_expected_hits <- function(areas, sample, points_per_cell, cell_size) {
   if (!inherits(sample, "fieldopt_sample")) cli::cli_abort("{.arg sample} must come from {.fn select_units}.")
   for (col in c("establishment", "unit", "area")) if (!col %in% names(areas)) cli::cli_abort("{.arg areas} needs a column {.field {col}}.")
   if (length(cell_size) == 1L) cell_size <- c(cell_size, cell_size)
@@ -362,6 +362,22 @@ expected_hits <- function(areas, sample, points_per_cell, cell_size) {
   tibble::tibble(establishment = names(out), expected_hits = as.numeric(out))
 }
 
+#' @rdname point_expected_hits
+#' @usage NULL
+#' @export
+expected_hits <- function(areas, sample, points_per_cell, cell_size) {
+  # Renamed: the bare name now belongs to the chromy package's selection
+  # term (expected hits of Chromy's method), and the two clash for the
+  # dual-frame user who loads both packages.
+  .Deprecated("point_expected_hits",
+    msg = paste(
+      "fieldopt::expected_hits() has been renamed point_expected_hits();",
+      "the old name clashes with chromy::expected_hits() and will be removed."
+    )
+  )
+  point_expected_hits(areas, sample, points_per_cell, cell_size)
+}
+
 #' Multiplicity (point) estimator of a total from an area sample of points
 #'
 #' Each point that hits an establishment contributes `y / expected_hits` of
@@ -378,7 +394,7 @@ expected_hits <- function(areas, sample, points_per_cell, cell_size) {
 #'
 #' @param hits Data frame with one row per point that hit an establishment:
 #'   columns `unit` (cell), `establishment`, `y` (value of the whole
-#'   establishment) and `expected_hits` (from [expected_hits()]).
+#'   establishment) and `expected_hits` (from [point_expected_hits()]).
 #' @param sample The `fieldopt_sample` of cells.
 #' @return A one-row tibble as in [design_variance()], with `n_hits` and
 #'   `n_establishments`.

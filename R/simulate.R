@@ -61,7 +61,7 @@ point_design_effect <- function(cells, areas, n, points_per_cell, cell_size, siz
   for (b in seq_len(n_sim)) {
     s <- select_units(cells, n = n, size = size, coords = NULL, strata = strata, method = method, replicates = replicates, seed = seed * 10000 + b)
     p <- select_points(s, points_per_cell = points_per_cell, cell_size = cell_size, seed = seed * 10000 + b)
-    eh <- expected_hits(areas, s, points_per_cell = points_per_cell, cell_size = cell_size)
+    eh <- point_expected_hits(areas, s, points_per_cell = points_per_cell, cell_size = cell_size)
     hit_e <- with_seed(seed * 10000 + b, vapply(seq_len(nrow(p)), function(i) {
       a <- by_cell[[p$unit[i]]]
       if (is.null(a)) {

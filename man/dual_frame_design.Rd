@@ -28,7 +28,9 @@ dual_frame_design(
   max_stops = Inf,
   n_rep = 5,
   iterations = 100,
-  seed = 1
+  seed = 1,
+  contact_rate = 1,
+  max_calls = 1
 )
 }
 \arguments{
@@ -84,13 +86,27 @@ coordinates otherwise).}
 \item{iterations}{GRASP iterations per routing.}
 
 \item{seed}{Seed.}
+
+\item{contact_rate}{Probability that a visit completes a unit: a single
+number, or the name of a column of \code{frame} with one probability per
+unit. Below 1, the field work is routed with call-backs
+(\code{\link[=route_callbacks]{route_callbacks()}}).}
+
+\item{max_calls}{Maximum number of calls to a unit when \code{contact_rate} is
+below 1 (1 for no call-backs: the units not completed at the first
+visit are lost).}
 }
 \value{
 The final \code{fieldopt_dual_frame} allocation, with \code{cost} the routed
 cost \verb{G(n_a) + cost_b n_b}, \code{cost_a} the marginal cost used,
 \code{cost_a_average} (\code{G(n_a)/n_a}), \code{cost_curve}, \code{cost_coef}, \code{history}
 (one row per round: \code{round}, \code{cost_a}, \code{cost_a_average}, \code{n_a}, \code{n_b},
-\code{theta}, \code{cost}, \code{variance}) and \code{converged}.
+\code{theta}, \code{cost}, \code{variance}) and \code{converged}. With call-backs
+(\code{contact_rate} below 1), \code{n_a} counts the area units \strong{completed},
+the cost curve is the routed cost of completing them, and the result
+also has \code{completion} and \code{n_a_selected} (\code{n_a / completion}, the area
+units to select). The list frame is not routed: put its nonresponse in
+\code{cost_b}.
 }
 \description{
 \code{\link[=dual_frame_allocation]{dual_frame_allocation()}} needs the cost per unit of the area frame, which

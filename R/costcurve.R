@@ -14,6 +14,13 @@
 #' and Hammersley 1959), and fixed costs per visit and per route add the
 #' linear term.
 #'
+#' With `contact_rate` below 1 every sample is routed with its call-backs
+#' ([route_callbacks()]) and `G(n)` is the cost of all the calls to `n`
+#' selected units. The form of the curve does not change: each call adds a
+#' linear term and a square-root term of its own, which is how Hansen,
+#' Hurwitz and Madow wrote the cost of call-backs, and for a given contact
+#' rate they add up to a larger `a` and a larger `b`.
+#'
 #' The fit is constrained to be increasing and concave (`a >= 0`, `b >= 0`),
 #' so the marginal cost `G'(n) = a + b / (2 sqrt(n))` is positive and falls
 #' with `n`. The marginal cost is the one the classical allocation formulas
@@ -25,7 +32,7 @@
 #' @param n_rep Routed samples per sample size.
 #' @return An object of class `fieldopt_cost_curve`: a list with `points` (a
 #'   tibble with `n`, `cost_mean`, `cost_sd`, `travel_mean`, `routes_mean` per
-#'   routed size), `coef` (`c0`, `a`, `b`), `r_squared`, `currency` and the
+#'   routed size, and `visits_mean` and `completed_mean` with call-backs), `coef` (`c0`, `a`, `b`), `r_squared`, `currency` and the
 #'   settings. `predict()` gives the total, average or marginal cost at any
 #'   `n`; `tidy()`, `glance()` and `autoplot()` are available.
 #' @references Hansen, M. H., Hurwitz, W. N. and Madow, W. G. (1953). *Sample
@@ -49,7 +56,7 @@
 routed_cost_curve <- function(frame, depot, cost_model, n_grid, size = NULL, strata = NULL,
                               selection = c("lpm", "systematic", "srs"), replicates = 1, matrix = NULL,
                               method = c("haversine", "euclidean", "osrm"), max_length = Inf, max_stops = Inf,
-                              n_rep = 10, iterations = 100, seed = 1) {
+                              n_rep = 10, iterations = 100, seed = 1, contact_rate = 1, max_calls = 1) {
   selection <- rlang::arg_match(selection)
   method <- rlang::arg_match(method)
   if (length(unique(unlist(n_grid))) < 3L) cli::cli_abort("{.arg n_grid} needs at least three distinct sample sizes.")
@@ -57,19 +64,26 @@ routed_cost_curve <- function(frame, depot, cost_model, n_grid, size = NULL, str
     n_grid = n_grid, size = size, strata = strata,
     selection = selection, replicates = replicates, matrix = matrix, method = method,
     max_length = max_length, max_stops = max_stops, n_rep = n_rep,
-    iterations = iterations, seed = seed
+    iterations = iterations, seed = seed, contact_rate = contact_rate, max_calls = max_calls
   )
   points <- tibble::tibble(
     n = as.integer(f$n), cost_mean = f$cost_mean, cost_sd = f$cost_sd,
     travel_mean = f$travel_mean, routes_mean = f$routes_mean
   )
+  callbacks <- "completed_mean" %in% names(f)
+  if (callbacks) {
+    points$visits_mean <- f$visits_mean
+    points$completed_mean <- f$completed_mean
+  }
   coef <- fit_cost_curve(points)
   fitted <- curve_G(coef, points$n)
   ss_tot <- sum((points$cost_mean - mean(points$cost_mean))^2)
   r2 <- if (ss_tot > 0) 1 - sum((points$cost_mean - fitted)^2) / ss_tot else NA_real_
   structure(list(
     points = points, coef = coef, r_squared = r2, currency = cost_model$currency,
-    selection = selection, n_rep = n_rep, max_length = max_length
+    selection = selection, n_rep = n_rep, max_length = max_length,
+    max_calls = if (callbacks) as.integer(max_calls) else NULL,
+    completion = if (callbacks) sum(points$completed_mean) / sum(points$n) else NULL
   ), class = "fieldopt_cost_curve")
 }
 
@@ -83,6 +97,9 @@ print.fieldopt_cost_curve <- function(x, ...) {
     "{x$n_rep} routed samples each, {x$selection} selection; R-squared {signif(x$r_squared, 4)})."
   )
   cli::cli_text("In Hansen, Hurwitz and Madow's notation: C0 = {signif(co[['b']], 4)} (travel), C1 = {signif(co[['a']], 4)} (per primary unit).")
+  if (!is.null(x$max_calls)) {
+    cli::cli_text("With call-backs: at most {x$max_calls} call{?s} per unit, {signif(100 * x$completion, 3)}% of the units selected completed; n counts the units selected and the cost covers every call.")
+  }
   mid <- stats::median(x$points$n)
   cli::cli_text("At n = {mid}: average cost {signif(stats::predict(x, mid, 'average'), 4)}, marginal cost {signif(stats::predict(x, mid, 'marginal'), 4)} per unit.")
   invisible(x)

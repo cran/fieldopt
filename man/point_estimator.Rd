@@ -9,7 +9,7 @@ point_estimator(hits, sample)
 \arguments{
 \item{hits}{Data frame with one row per point that hit an establishment:
 columns \code{unit} (cell), \code{establishment}, \code{y} (value of the whole
-establishment) and \code{expected_hits} (from \code{\link[=expected_hits]{expected_hits()}}).}
+establishment) and \code{expected_hits} (from \code{\link[=point_expected_hits]{point_expected_hits()}}).}
 
 \item{sample}{The \code{fieldopt_sample} of cells.}
 }

@@ -131,7 +131,7 @@ and their point densities.
 
 
 ``` r
-eh <- expected_hits(areas, cells_s, points_per_cell = ppc, cell_size = 1)
+eh <- point_expected_hits(areas, cells_s, points_per_cell = ppc, cell_size = 1)
 hits <- hits |> left_join(eh |> select(establishment, expected_hits), by = "establishment")
 point_estimator(hits, cells_s)
 #> # A tibble: 1 × 11

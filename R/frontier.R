@@ -32,10 +32,25 @@
 #' @param n_rep Replications per sample size.
 #' @param iterations GRASP iterations per routing.
 #' @param seed Seed.
+#' @param contact_rate Probability that a visit completes a unit: a single
+#'   number, or the name of a column of `frame` with one probability per
+#'   unit. Below 1, the field work is routed with call-backs
+#'   ([route_callbacks()]).
+#' @param max_calls Maximum number of calls to a unit when `contact_rate` is
+#'   below 1 (1 for no call-backs: the units not completed at the first
+#'   visit are lost).
+#' @details With `contact_rate` below 1 the cost is that of all the calls,
+#'   and the units still open after `max_calls` are nonrespondents: the
+#'   variance is then estimated from the units completed, with the inclusion
+#'   probabilities multiplied by the completion rate of each stratum
+#'   (response treated as a further phase of sampling, with the same
+#'   probability within a stratum). `n` remains the number of units
+#'   selected, and `cost_per_unit` becomes the cost per unit completed.
 #' @return A tibble of class `fieldopt_frontier` with one row per sample
 #'   size: `n`, `cost_mean`, `cost_sd`, `cost_per_unit` (the planning value
 #'   for `c1` in [two_stage_allocation()] or `cost_a` in
 #'   [dual_frame_allocation()]), `travel_mean`, `routes_mean`,
+#'   `visits_mean` and `completed_mean` (with call-backs),
 #'   `variance_mean` and `cv_mean` (when `y` is given), `n_rep`, and
 #'   `allocation` (a list column with the stratum sizes) when strata are
 #'   used.
@@ -58,7 +73,7 @@
 cost_variance_frontier <- function(frame, depot, cost_model, n_grid, y = NULL, size = NULL, strata = NULL,
                                    selection = c("lpm", "systematic", "srs"), replicates = 1, matrix = NULL,
                                    method = c("haversine", "euclidean", "osrm"), max_length = Inf, max_stops = Inf,
-                                   n_rep = 20, iterations = 100, seed = 1) {
+                                   n_rep = 20, iterations = 100, seed = 1, contact_rate = 1, max_calls = 1) {
   method <- rlang::arg_match(method)
   selection <- rlang::arg_match(selection)
   if (!is.list(n_grid)) n_grid <- as.list(n_grid)
@@ -72,6 +87,11 @@ cost_variance_frontier <- function(frame, depot, cost_model, n_grid, y = NULL, s
   if (!inherits(matrix, "fieldopt_matrix")) cli::cli_abort("{.arg matrix} must come from {.fn travel_matrix}.")
   if (!setequal(rownames(matrix), frame$unit)) cli::cli_abort("{.arg matrix} must have one row per unit of {.arg frame}, with the same names.")
   units_frame <- frame[frame$unit != depot, ]
+  contact <- frame_contact(units_frame, contact_rate)
+  callbacks <- any(contact < 1)
+  if (!is.numeric(max_calls) || length(max_calls) != 1L || is.na(max_calls) || max_calls < 1 || max_calls != round(max_calls)) {
+    cli::cli_abort("{.arg max_calls} must be a whole number of at least 1.")
+  }
   coords <- switch(attr(matrix, "method"),
     euclidean = c("x", "y"),
     haversine = ,
@@ -80,35 +100,61 @@ cost_variance_frontier <- function(frame, depot, cost_model, n_grid, y = NULL, s
   )
   rows <- lapply(seq_along(n_grid), function(k) {
     n <- n_grid[[k]]
-    cost <- travel <- nr <- var <- cv <- numeric(n_rep)
+    cost <- travel <- nr <- var <- cv <- visits <- completed <- numeric(n_rep)
     for (r in seq_len(n_rep)) {
       s <- select_units(units_frame,
         n = n, size = size, coords = coords, strata = strata, method = selection,
         replicates = replicates, seed = seed * 1000 + k * 10 + r
       )
       sel <- s$unit[s$sampled]
-      rt <- route_fieldwork(matrix,
-        units = sel, depot = depot, max_length = max_length, max_stops = max_stops,
-        iterations = iterations, seed = seed + r, cost_model = cost_model,
-        certify = 0   # simulated samples need costs, not optimality proofs
-      )
+      if (callbacks) {
+        # outcomes are drawn for the whole frame, once per replication, so
+        # that a unit has the same outcome at every sample size
+        at <- simulate_calls_rs(contact, as.integer(max_calls), seed * 1000 + r)
+        at[at == 0L] <- NA_integer_
+        rt <- route_callbacks(matrix,
+          units = sel, depot = depot, max_calls = max_calls, outcomes = stats::setNames(at, names(contact))[sel],
+          max_length = max_length, max_stops = max_stops, iterations = iterations, seed = seed + r,
+          cost_model = cost_model
+        )
+        nr[r] <- sum(rt$calls$routes)
+        visits[r] <- rt$visits
+        completed[r] <- rt$completed
+        s <- completed_sample(s, rt$outcome$unit[is.na(rt$outcome$completed_at)])
+      } else {
+        rt <- route_fieldwork(matrix,
+          units = sel, depot = depot, max_length = max_length, max_stops = max_stops,
+          iterations = iterations, seed = seed + r, cost_model = cost_model,
+          certify = 0   # simulated samples need costs, not optimality proofs
+        )
+        nr[r] <- rt$n_routes
+      }
       cost[r] <- rt$cost[["total"]]
       travel[r] <- rt$total
-      nr[r] <- rt$n_routes
       if (!is.null(y)) {
-        dv <- design_variance(s, y = y)
-        var[r] <- dv$variance
-        cv[r] <- dv$cv
+        if (callbacks && !enough_completed(s)) {
+          # fewer than two units completed in a stratum: no variance for this sample
+          var[r] <- cv[r] <- NA_real_
+        } else {
+          dv <- design_variance(s, y = y)
+          var[r] <- dv$variance
+          cv[r] <- dv$cv
+        }
       }
     }
     n_total <- sum(attr(s, "n"))
     out <- tibble::tibble(
       n = n_total, cost_mean = mean(cost), cost_sd = stats::sd(cost),
-      cost_per_unit = mean(cost) / n_total, travel_mean = mean(travel), routes_mean = mean(nr)
+      cost_per_unit = mean(cost) / if (callbacks) mean(completed) else n_total,
+      travel_mean = mean(travel), routes_mean = mean(nr)
     )
+    if (callbacks) {
+      out$visits_mean <- mean(visits)
+      out$completed_mean <- mean(completed)
+    }
     if (!is.null(y)) {
-      out$variance_mean <- mean(var)
-      out$cv_mean <- mean(cv)
+      out$variance_mean <- mean(var, na.rm = TRUE)
+      out$cv_mean <- mean(cv, na.rm = TRUE)
     }
     out$n_rep <- n_rep
     if (!is.null(strata)) out$allocation <- list(attr(s, "n"))
@@ -116,8 +162,34 @@ cost_variance_frontier <- function(frame, depot, cost_model, n_grid, y = NULL, s
   })
   structure(do.call(rbind, rows),
     class = c("fieldopt_frontier", "tbl_df", "tbl", "data.frame"),
-    currency = cost_model$currency, selection = selection, replicates = replicates
+    currency = cost_model$currency, selection = selection, replicates = replicates,
+    max_calls = if (callbacks) as.integer(max_calls) else NULL
   )
+}
+
+# Whether every stratum of a sample keeps the two units the variance needs.
+enough_completed <- function(sample) {
+  if (!is.null(attr(sample, "replicates"))) {
+    return(sum(sample$sampled) >= 1L)
+  }
+  strata <- attr(sample, "strata")
+  h <- if (is.null(strata)) rep("all", nrow(sample)) else as.character(sample[[strata]])
+  all(tapply(sample$sampled, h, sum) >= 2L)
+}
+
+# Contact probability of every unit of the frame, named by unit, from a
+# single number or the name of a column.
+frame_contact <- function(units_frame, contact_rate, call = rlang::caller_env()) {
+  p <- if (is.character(contact_rate) && length(contact_rate) == 1L) {
+    if (!contact_rate %in% names(units_frame)) cli::cli_abort("Column {.field {contact_rate}} not found in {.arg frame}.", call = call)
+    units_frame[[contact_rate]]
+  } else if (is.numeric(contact_rate) && length(contact_rate) == 1L) {
+    rep(contact_rate, nrow(units_frame))
+  } else {
+    cli::cli_abort("{.arg contact_rate} must be a single number or the name of a column of {.arg frame}.", call = call)
+  }
+  if (!is.numeric(p) || anyNA(p) || any(p < 0 | p > 1)) cli::cli_abort("{.arg contact_rate} must be probabilities between 0 and 1.", call = call)
+  stats::setNames(as.numeric(p), units_frame$unit)
 }
 
 #' Plot the cost-variance frontier

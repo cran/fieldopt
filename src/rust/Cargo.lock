@@ -43,9 +43,9 @@ dependencies = [
 
 [[package]]
 name = "fieldopt-core"
-version = "0.10.0"
+version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e82339824bf9c10f36258b30445376db122499bb9b86bb188c22a9f7aad73a3a"
+checksum = "e2b86416a5084441d742bb0cc86d218a86a37841faa4470fcccb0acb6f1fa6b1"
 
 [[package]]
 name = "lazy_static"

@@ -23,7 +23,9 @@ routed_cost_curve(
   max_stops = Inf,
   n_rep = 10,
   iterations = 100,
-  seed = 1
+  seed = 1,
+  contact_rate = 1,
+  max_calls = 1
 )
 
 \method{predict}{fieldopt_cost_curve}(object, newdata, type = c("total", "average", "marginal"), ...)
@@ -69,6 +71,15 @@ coordinates otherwise).}
 
 \item{seed}{Seed.}
 
+\item{contact_rate}{Probability that a visit completes a unit: a single
+number, or the name of a column of \code{frame} with one probability per
+unit. Below 1, the field work is routed with call-backs
+(\code{\link[=route_callbacks]{route_callbacks()}}).}
+
+\item{max_calls}{Maximum number of calls to a unit when \code{contact_rate} is
+below 1 (1 for no call-backs: the units not completed at the first
+visit are lost).}
+
 \item{newdata}{Sample sizes (a numeric vector) for \code{predict()}.}
 
 \item{type}{\code{"total"} for \code{G(n)}, \code{"average"} for \code{G(n)/n}, \code{"marginal"}
@@ -81,7 +92,7 @@ for \verb{G'(n)}.}
 \value{
 An object of class \code{fieldopt_cost_curve}: a list with \code{points} (a
 tibble with \code{n}, \code{cost_mean}, \code{cost_sd}, \code{travel_mean}, \code{routes_mean} per
-routed size), \code{coef} (\code{c0}, \code{a}, \code{b}), \code{r_squared}, \code{currency} and the
+routed size, and \code{visits_mean} and \code{completed_mean} with call-backs), \code{coef} (\code{c0}, \code{a}, \code{b}), \code{r_squared}, \code{currency} and the
 settings. \code{predict()} gives the total, average or marginal cost at any
 \code{n}; \code{tidy()}, \code{glance()} and \code{autoplot()} are available.
 }
@@ -99,6 +110,13 @@ and Hammersley 1959), and fixed costs per visit and per route add the
 linear term.
 }
 \details{
+With \code{contact_rate} below 1 every sample is routed with its call-backs
+(\code{\link[=route_callbacks]{route_callbacks()}}) and \code{G(n)} is the cost of all the calls to \code{n}
+selected units. The form of the curve does not change: each call adds a
+linear term and a square-root term of its own, which is how Hansen,
+Hurwitz and Madow wrote the cost of call-backs, and for a given contact
+rate they add up to a larger \code{a} and a larger \code{b}.
+
 The fit is constrained to be increasing and concave (\code{a >= 0}, \code{b >= 0}),
 so the marginal cost \verb{G'(n) = a + b / (2 sqrt(n))} is positive and falls
 with \code{n}. The marginal cost is the one the classical allocation formulas

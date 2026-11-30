@@ -12,7 +12,9 @@
 #' @inheritParams cost_variance_frontier
 #' @param n Sample size (a number, or a vector named by stratum).
 #' @return A one-row tibble: `n`, `cost_per_unit`, `travel_per_unit`,
-#'   `cost_mean`, `routes_mean`, `n_rep`.
+#'   `cost_mean`, `routes_mean`, `n_rep`; with call-backs (`contact_rate`
+#'   below 1) also `visits_mean` and `completed_mean`, and `cost_per_unit`
+#'   is the cost per unit completed.
 #' @export
 #' @examples
 #' set.seed(1)
@@ -31,17 +33,22 @@
 routed_unit_cost <- function(frame, depot, cost_model, n, size = NULL, strata = NULL,
                              selection = c("lpm", "systematic", "srs"), replicates = 1, matrix = NULL,
                              method = c("haversine", "euclidean", "osrm"), max_length = Inf, max_stops = Inf,
-                             n_rep = 10, iterations = 100, seed = 1) {
+                             n_rep = 10, iterations = 100, seed = 1, contact_rate = 1, max_calls = 1) {
   f <- cost_variance_frontier(frame, depot, cost_model,
     n_grid = list(n), size = size, strata = strata,
     selection = selection, replicates = replicates, matrix = matrix, method = method,
     max_length = max_length, max_stops = max_stops, n_rep = n_rep,
-    iterations = iterations, seed = seed
+    iterations = iterations, seed = seed, contact_rate = contact_rate, max_calls = max_calls
   )
-  tibble::tibble(
+  out <- tibble::tibble(
     n = f$n, cost_per_unit = f$cost_per_unit, travel_per_unit = f$travel_mean / f$n,
     cost_mean = f$cost_mean, routes_mean = f$routes_mean, n_rep = n_rep
   )
+  if ("completed_mean" %in% names(f)) {
+    out$visits_mean <- f$visits_mean
+    out$completed_mean <- f$completed_mean
+  }
+  out
 }
 
 # Routed cost curve ---------------------------------------------------------
@@ -69,6 +76,18 @@ fit_cost_curve <- function(points) {
 }
 curve_G <- function(coef, n) coef[["c0"]] + coef[["a"]] * n + coef[["b"]] * sqrt(n)
 curve_Gprime <- function(coef, n) coef[["a"]] + coef[["b"]] / (2 * sqrt(n))
+
+# Routed cost of *completing* n units when a visit completes a unit with
+# probability below one: the sizes selected are n / completion, where
+# completion is the expected share completed after the last call, and the
+# measured cost is reported against n.
+measure_completed <- function(frontier_at, completion, n_max) {
+  function(ns) {
+    selected <- pmin(n_max, pmax(2L, as.integer(ceiling(ns / completion))))
+    f <- frontier_at(as.list(selected))
+    tibble::tibble(n = as.integer(ns), cost_mean = f$cost_mean, cost_sd = f$cost_sd)
+  }
+}
 
 # Route new sample sizes around n and return the measured points.
 grow_cost_curve <- function(points, n, n_max, measure) {
@@ -141,7 +160,12 @@ fit_budget <- function(budget, alloc_at, real_cost) {
 #'   used), `c1_average` (`G(n)/n`), `cost_curve` (the routed points: `n`,
 #'   `cost_mean`, `cost_sd`), `cost_coef` (`c0`, `a`, `b`), `history` (one
 #'   row per round: `round`, `c1`, `c1_average`, `n`, `m`, `cost`,
-#'   `variance_total`) and `converged`.
+#'   `variance_total`) and `converged`. With call-backs (`contact_rate`
+#'   below 1), `n` counts the primary units **completed**, the cost curve is
+#'   the routed cost of completing them (every call included), and the
+#'   result also has `completion` (expected share of the units selected
+#'   that is completed after `max_calls`) and `n_selected` (`n /
+#'   completion`, the units to select).
 #' @references Hansen, M. H., Hurwitz, W. N. and Madow, W. G. (1953). *Sample
 #'   Survey Methods and Theory*, Vol. II, Chapter 6, Section 11 (two-stage
 #'   optimum with a travel cost proportional to `sqrt(m)`). Cochran, W. G. (1977). *Sampling
@@ -168,13 +192,16 @@ two_stage_design <- function(frame, depot, cost_model, m_secondary, s2_between, 
                              c1_start = NULL, max_iter = 8, size = NULL, strata = NULL,
                              selection = c("lpm", "systematic", "srs"), matrix = NULL,
                              method = c("haversine", "euclidean", "osrm"), max_length = Inf, max_stops = Inf,
-                             n_rep = 5, iterations = 100, seed = 1) {
+                             n_rep = 5, iterations = 100, seed = 1, contact_rate = 1, max_calls = 1) {
   if (!inherits(cost_model, "field_cost_model")) cli::cli_abort("{.arg cost_model} must come from {.fn field_cost_model}.")
   frame <- tibble::as_tibble(frame)
   if (!"unit" %in% names(frame) || !depot %in% frame$unit) cli::cli_abort("{.arg frame} needs a column {.field unit} that contains {.val {depot}}.")
   selection <- rlang::arg_match(selection)
   method <- rlang::arg_match(method)
   n_primary <- nrow(frame) - 1L
+  completion <- completion_rate(frame_contact(frame[frame$unit != depot, ], contact_rate), max_calls)
+  if (completion <= 0) cli::cli_abort("No unit can be completed with {.arg contact_rate} = 0.")
+  n_reach <- max(2L, as.integer(floor(n_primary * completion)))
   c2 <- cost_model$per_interview
   if (is.null(matrix)) matrix <- travel_matrix(frame, method = method)
   if (is.null(c1_start)) {
@@ -187,14 +214,13 @@ two_stage_design <- function(frame, depot, cost_model, m_secondary, s2_between, 
     per_travel = cost_model$per_travel, per_unit = cost_model$per_unit, per_route = cost_model$per_route,
     per_interview = 0, interviews_per_unit = 1, currency = cost_model$currency
   )
-  measure <- function(ns) {
-    f <- cost_variance_frontier(frame, depot, cm,
-      n_grid = as.list(ns), size = size, strata = strata, selection = selection,
+  measure <- measure_completed(function(grid) {
+    cost_variance_frontier(frame, depot, cm,
+      n_grid = grid, size = size, strata = strata, selection = selection,
       matrix = matrix, max_length = max_length, max_stops = max_stops,
-      n_rep = n_rep, iterations = iterations, seed = seed
+      n_rep = n_rep, iterations = iterations, seed = seed, contact_rate = contact_rate, max_calls = max_calls
     )
-    tibble::tibble(n = as.integer(f$n), cost_mean = f$cost_mean, cost_sd = f$cost_sd)
-  }
+  }, completion, n_primary)
   allocate <- function(c1, b = budget) {
     two_stage_allocation(n_primary, m_secondary, s2_between, s2_within,
       c1 = c1, c2 = c2,
@@ -218,8 +244,13 @@ two_stage_design <- function(frame, depot, cost_model, m_secondary, s2_between, 
       )
     }
     n <- alloc$n
+    if (n > n_reach) {
+      cli::cli_abort(c("The design needs {n} primary units completed, but only about {n_reach} of the {n_primary} in the frame can be.",
+        i = "Raise {.arg max_calls}, relax the target or lower the budget."
+      ))
+    }
     if (!covered(points, n)) {
-      points <- grow_cost_curve(points, n, n_primary, measure)
+      points <- grow_cost_curve(points, n, n_reach, measure)
       coef <- fit_cost_curve(points)
     }
     real <- curve_G(coef, n) + c2 * n * alloc$m
@@ -254,6 +285,10 @@ two_stage_design <- function(frame, depot, cost_model, m_secondary, s2_between, 
   alloc$cost_coef <- coef
   alloc$history <- do.call(rbind, history)
   alloc$converged <- converged
+  if (completion < 1) {
+    alloc$completion <- completion
+    alloc$n_selected <- min(n_primary, as.integer(ceiling(n / completion)))
+  }
   alloc
 }
 
@@ -281,7 +316,12 @@ two_stage_design <- function(frame, depot, cost_model, m_secondary, s2_between, 
 #'   cost `G(n_a) + cost_b n_b`, `cost_a` the marginal cost used,
 #'   `cost_a_average` (`G(n_a)/n_a`), `cost_curve`, `cost_coef`, `history`
 #'   (one row per round: `round`, `cost_a`, `cost_a_average`, `n_a`, `n_b`,
-#'   `theta`, `cost`, `variance`) and `converged`.
+#'   `theta`, `cost`, `variance`) and `converged`. With call-backs
+#'   (`contact_rate` below 1), `n_a` counts the area units **completed**,
+#'   the cost curve is the routed cost of completing them, and the result
+#'   also has `completion` and `n_a_selected` (`n_a / completion`, the area
+#'   units to select). The list frame is not routed: put its nonresponse in
+#'   `cost_b`.
 #' @export
 #' @examples
 #' set.seed(3)
@@ -305,14 +345,18 @@ dual_frame_design <- function(frame, depot, cost_model, domains, cost_b, deff_a 
                               interviews_per_unit = NULL, cost_a_start = NULL, max_iter = 8,
                               size = NULL, strata = NULL, selection = c("lpm", "systematic", "srs"), matrix = NULL,
                               method = c("haversine", "euclidean", "osrm"), max_length = Inf, max_stops = Inf,
-                              n_rep = 5, iterations = 100, seed = 1) {
+                              n_rep = 5, iterations = 100, seed = 1, contact_rate = 1, max_calls = 1) {
   if (!inherits(cost_model, "field_cost_model")) cli::cli_abort("{.arg cost_model} must come from {.fn field_cost_model}.")
   frame <- tibble::as_tibble(frame)
   if (!"unit" %in% names(frame) || !depot %in% frame$unit) cli::cli_abort("{.arg frame} needs a column {.field unit} that contains {.val {depot}}.")
   selection <- rlang::arg_match(selection)
   method <- rlang::arg_match(method)
   if (!is.null(interviews_per_unit)) cost_model$interviews_per_unit <- interviews_per_unit
-  n_units <- nrow(frame) - 1L
+  n_frame <- nrow(frame) - 1L
+  completion <- completion_rate(frame_contact(frame[frame$unit != depot, ], contact_rate), max_calls)
+  if (completion <= 0) cli::cli_abort("No unit can be completed with {.arg contact_rate} = 0.")
+  # units that can be completed: the ceiling of the area sample
+  n_units <- max(2L, as.integer(floor(n_frame * completion)))
   if (is.null(matrix)) matrix <- travel_matrix(frame, method = method)
   if (is.null(cost_a_start)) {
     m <- unclass(matrix)
@@ -320,14 +364,13 @@ dual_frame_design <- function(frame, depot, cost_model, domains, cost_b, deff_a 
     ipu <- if (is.function(cost_model$interviews_per_unit)) 1 else mean(cost_model$interviews_per_unit)
     cost_a_start <- cost_model$per_unit + cost_model$per_interview * ipu + cost_model$per_travel * stats::median(m[d, -d])
   }
-  measure <- function(ns) {
-    f <- cost_variance_frontier(frame, depot, cost_model,
-      n_grid = as.list(ns), size = size, strata = strata, selection = selection,
+  measure <- measure_completed(function(grid) {
+    cost_variance_frontier(frame, depot, cost_model,
+      n_grid = grid, size = size, strata = strata, selection = selection,
       matrix = matrix, max_length = max_length, max_stops = max_stops,
-      n_rep = n_rep, iterations = iterations, seed = seed
+      n_rep = n_rep, iterations = iterations, seed = seed, contact_rate = contact_rate, max_calls = max_calls
     )
-    tibble::tibble(n = as.integer(f$n), cost_mean = f$cost_mean, cost_sd = f$cost_sd)
-  }
+  }, completion, n_frame)
   allocate <- function(ca, b = budget) {
     dual_frame_allocation(domains,
       cost_a = ca, cost_b = cost_b, deff_a = deff_a, deff_b = deff_b, theta = theta,
@@ -385,5 +428,9 @@ dual_frame_design <- function(frame, depot, cost_model, domains, cost_b, deff_a 
   alloc$cost_coef <- coef
   alloc$history <- do.call(rbind, history)
   alloc$converged <- converged
+  if (completion < 1) {
+    alloc$completion <- completion
+    alloc$n_a_selected <- min(n_frame, as.integer(ceiling(n_a / completion)))
+  }
   alloc
 }

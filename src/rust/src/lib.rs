@@ -5,6 +5,7 @@
 
 use extendr_api::prelude::*;
 use fieldopt_core::{
+    allocate_compromise, callback_factors, route_calls, simulate_calls, Criterion,
     allocate_for_budget, allocate_for_variance, allocate_multivariate, cube, dual_frame_allocation, euclidean_matrix,
     haversine_matrix, hilbert_order, ht_total, inclusion_probabilities, local_mean_variance,
     local_pivotal, spatial_balance, srs_variance, systematic_replicates, two_stage_for_budget, two_stage_for_variance,
@@ -216,6 +217,91 @@ fn allocate_multi_rs(size: &[i32], cost: &[f64], sd: &[f64], targets: &[f64]) ->
     ))
 }
 
+/// Compromise allocation within a budget: `sd` is H x J row-major, `weights`
+/// one per variable (or none), `criterion` is "minimax", "weighted" or "average".
+/// @noRd
+#[extendr]
+fn allocate_compromise_rs(size: &[i32], cost: &[f64], sd: &[f64], budget: f64, weights: &[f64], criterion: &str) -> extendr_api::Result<List> {
+    let sizes: Vec<usize> = size.iter().map(|&v| v.max(0) as usize).collect();
+    let crit = match criterion {
+        "minimax" => Criterion::Minimax,
+        "weighted" => Criterion::Weighted,
+        "average" => Criterion::Average,
+        other => return Err(Error::Other(format!("unknown criterion {other}"))),
+    };
+    let a = err(allocate_compromise(&sizes, cost, sd, budget, weights, crit))?;
+    Ok(list!(
+        n = a.n.iter().map(|&v| v as i32).collect::<Vec<i32>>(),
+        cost = a.cost,
+        attained = a.attained,
+        optimum = a.optimum,
+        loss = a.loss,
+        weights = a.weights,
+        individual = a.individual,
+        gap = a.gap,
+        bounded = a.bounded
+    ))
+}
+
+/// Call (1-based) that completes each unit, 0 for never, drawn from the
+/// contact probabilities.
+/// @noRd
+#[extendr]
+fn simulate_calls_rs(contact: &[f64], max_calls: i32, seed: f64) -> extendr_api::Result<Vec<i32>> {
+    let at = err(simulate_calls(contact, max_calls.max(0) as usize, seed as u64))?;
+    Ok(at.iter().map(|&k| k as i32).collect())
+}
+
+/// Multipliers of the closed form of Hansen, Hurwitz and Madow for call-backs.
+/// @noRd
+#[extendr]
+fn callback_factors_rs(contact: f64, max_calls: i32) -> extendr_api::Result<List> {
+    let f = err(callback_factors(contact, max_calls.max(0) as usize))?;
+    Ok(list!(visits = f.visits, travel = f.travel, completed = f.completed))
+}
+
+/// Routing of the calls: as `route_rs`, with `completed_at` the call that
+/// completes each unit (0 for never). Returns one routing result per call.
+/// @noRd
+#[extendr]
+fn route_calls_rs(matrix: &[f64], n: i32, depots: &[i32], routes_available: &[f64], fixed_cost: f64, units: &[i32], service: &[f64],
+                  demand: &[f64], max_length: f64, max_stops: f64, capacity: f64, iterations: i32, time_limit: f64, certify_time: f64,
+                  alpha: f64, seed: f64, completed_at: &[i32], max_calls: i32) -> extendr_api::Result<List> {
+    let m = err(Matrix::from_vec(n as usize, matrix.to_vec()))?;
+    let units: Vec<usize> = units.iter().map(|&u| u as usize).collect();
+    let fleet = Fleet {
+        depots: depots.iter().map(|&d| d as usize).collect(),
+        routes_available: routes_available.iter().map(|&k| if k.is_finite() && k >= 0.0 { k as usize } else { usize::MAX }).collect(),
+        fixed_cost,
+    };
+    let limits = RouteLimits {
+        max_length: if max_length.is_finite() { max_length } else { f64::INFINITY },
+        max_stops: if max_stops.is_finite() { max_stops as usize } else { usize::MAX },
+        capacity: if capacity.is_finite() { capacity } else { f64::INFINITY },
+    };
+    let options = GraspOptions { iterations: iterations as usize, time_limit: if time_limit.is_finite() { time_limit } else { f64::INFINITY },
+                                 certify_time: if certify_time.is_finite() && certify_time > 0.0 { certify_time } else { 0.0 }, alpha, seed: seed as u64 };
+    let at: Vec<usize> = completed_at.iter().map(|&k| k.max(0) as usize).collect();
+    let sol = err(route_calls(&m, &fleet, &units, service, demand, limits, options, &at, max_calls.max(0) as usize))?;
+    let calls: Vec<Robj> = sol.calls.iter().map(|c| {
+        let routes: Vec<Robj> = c.solution.routes.iter().map(|r| r.iter().map(|&u| u as i32).collect::<Vec<i32>>().into()).collect();
+        list!(
+            visited = c.visited.iter().map(|&u| u as i32).collect::<Vec<i32>>(),
+            completed = c.completed.iter().map(|&u| u as i32).collect::<Vec<i32>>(),
+            routes = List::from_values(routes),
+            route_depots = c.solution.route_depots.iter().map(|&d| d as i32).collect::<Vec<i32>>(),
+            lengths = c.solution.lengths.clone(),
+            durations = c.solution.durations.clone(),
+            loads = c.solution.loads.clone(),
+            total = c.solution.total,
+            lower_bound = c.solution.lower_bound,
+            optimal = c.solution.optimal,
+            best_iteration = c.solution.best_iteration as i32
+        ).into()
+    }).collect();
+    Ok(list!(calls = List::from_values(calls), total = sol.total, visits = sol.visits as i32))
+}
+
 /// Version of the engine crate.
 /// @noRd
 #[extendr]
@@ -240,5 +326,9 @@ extendr_module! {
     fn spatial_balance_rs;
     fn cube_rs;
     fn allocate_multi_rs;
+    fn allocate_compromise_rs;
+    fn simulate_calls_rs;
+    fn callback_factors_rs;
+    fn route_calls_rs;
     fn core_version_rs;
 }

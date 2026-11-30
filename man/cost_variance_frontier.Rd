@@ -20,7 +20,9 @@ cost_variance_frontier(
   max_stops = Inf,
   n_rep = 20,
   iterations = 100,
-  seed = 1
+  seed = 1,
+  contact_rate = 1,
+  max_calls = 1
 )
 }
 \arguments{
@@ -62,12 +64,22 @@ coordinates otherwise).}
 \item{iterations}{GRASP iterations per routing.}
 
 \item{seed}{Seed.}
+
+\item{contact_rate}{Probability that a visit completes a unit: a single
+number, or the name of a column of \code{frame} with one probability per
+unit. Below 1, the field work is routed with call-backs
+(\code{\link[=route_callbacks]{route_callbacks()}}).}
+
+\item{max_calls}{Maximum number of calls to a unit when \code{contact_rate} is
+below 1 (1 for no call-backs: the units not completed at the first
+visit are lost).}
 }
 \value{
 A tibble of class \code{fieldopt_frontier} with one row per sample
 size: \code{n}, \code{cost_mean}, \code{cost_sd}, \code{cost_per_unit} (the planning value
 for \code{c1} in \code{\link[=two_stage_allocation]{two_stage_allocation()}} or \code{cost_a} in
 \code{\link[=dual_frame_allocation]{dual_frame_allocation()}}), \code{travel_mean}, \code{routes_mean},
+\code{visits_mean} and \code{completed_mean} (with call-backs),
 \code{variance_mean} and \code{cv_mean} (when \code{y} is given), \code{n_rep}, and
 \code{allocation} (a list column with the stratum sizes) when strata are
 used.
@@ -78,6 +90,15 @@ from the frame, routes the field work from the depot, prices it with the
 cost model and, when a study variable is given, estimates the variance of
 the total. The result is the trade-off a survey planner faces: how much the
 field work costs and how precise the estimate is at each sample size.
+}
+\details{
+With \code{contact_rate} below 1 the cost is that of all the calls,
+and the units still open after \code{max_calls} are nonrespondents: the
+variance is then estimated from the units completed, with the inclusion
+probabilities multiplied by the completion rate of each stratum
+(response treated as a further phase of sampling, with the same
+probability within a stratum). \code{n} remains the number of units
+selected, and \code{cost_per_unit} becomes the cost per unit completed.
 }
 \examples{
 set.seed(3)

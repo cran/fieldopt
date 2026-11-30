@@ -77,43 +77,15 @@ route_fieldwork <- function(matrix, units, depot, max_length = Inf, max_stops = 
                             demand = 0, capacity = Inf, iterations = 200, time_limit = NULL, certify = 1, alpha = 0.3, seed = 1,
                             cost_model = NULL, engine = c("fieldopt", "vrpr")) {
   engine <- rlang::arg_match(engine)
-  if (!is.numeric(certify) || length(certify) != 1L || is.na(certify) || certify < 0) cli::cli_abort("{.arg certify} must be a single non-negative number of seconds.")
-  if (!is.null(time_limit) && (!is.numeric(time_limit) || length(time_limit) != 1L || is.na(time_limit) || time_limit <= 0)) cli::cli_abort("{.arg time_limit} must be a positive number of seconds.")
-  if (!inherits(matrix, "fieldopt_matrix")) cli::cli_abort("{.arg matrix} must come from {.fn travel_matrix}.")
-  nm <- rownames(matrix)
-  if (inherits(units, "fieldopt_sample")) units <- units$unit[units$sampled]
-  idx <- function(v, what) {
-    if (is.character(v)) {
-      bad <- setdiff(v, nm)
-      if (length(bad)) cli::cli_abort("Unknown {what} {.val {bad}}.")
-      match(v, nm)
-    } else {
-      v <- as.integer(v)
-      if (any(is.na(v) | v < 1 | v > length(nm))) cli::cli_abort("{what} indices out of range.")
-      v
-    }
-  }
-  u <- idx(units, "units")
-  d <- idx(depot, "depot")
-  if (length(d) != 1L) cli::cli_abort("{.arg depot} must be a single unit.")
-  if (anyDuplicated(u)) cli::cli_abort("{.arg units} must be distinct.")
-  if (d %in% u) cli::cli_abort("The depot cannot be among the units to visit.")
-  for (v in c("iterations", "alpha")) if (!is.numeric(get(v)) || length(get(v)) != 1L) cli::cli_abort("{.arg {v}} must be a single number.")
-  check_seed(seed)
-  service <- service_vector(service_time, nm)
-  dem <- service_vector(demand, nm, arg = "demand")
-  if (!is.numeric(capacity) || length(capacity) != 1L || is.na(capacity) || capacity < 0) cli::cli_abort("{.arg capacity} must be a single non-negative number.")
-  heavy <- nm[u][dem[u] > capacity]
-  if (length(heavy)) cli::cli_abort("The demand of {.val {heavy}} exceeds {.arg capacity} = {capacity}.")
-  if (is.finite(max_length)) {
-    far <- nm[u][unclass(matrix)[d, u] + unclass(matrix)[u, d] + service[u] > max_length]
-    if (length(far)) {
-      cli::cli_abort(c("A route from {.val {nm[d]}} to {.val {far}} and back exceeds {.arg max_length} = {max_length}.",
-        i = "Raise {.arg max_length}, move the depot or drop {cli::qty(length(far))}{?this unit/these units}."
-      ))
-    }
-  }
-  if (is.finite(max_stops) && max_stops < 1) cli::cli_abort("{.arg max_stops} must be at least 1.")
+  inp <- routing_inputs(
+    matrix, units, depot, max_length, max_stops, service_time, demand, capacity,
+    iterations, time_limit, certify, alpha, seed
+  )
+  nm <- inp$nm
+  u <- inp$u
+  d <- inp$d
+  service <- inp$service
+  dem <- inp$demand
   if (engine == "vrpr") {
     if (!is.null(cost_model) && !inherits(cost_model, "field_cost_model")) cli::cli_abort("{.arg cost_model} must come from {.fn field_cost_model}.")
     v <- route_with_vrpr(matrix,
@@ -160,6 +132,52 @@ route_fieldwork <- function(matrix, units, depot, max_length = Inf, max_stops = 
     out$cost_model <- cost_model
   }
   structure(out, class = "fieldopt_routes")
+}
+
+# Validate the inputs shared by route_fieldwork() and route_callbacks() and
+# resolve units and depot to indices in the matrix. Errors are reported from
+# the calling function.
+routing_inputs <- function(matrix, units, depot, max_length, max_stops, service_time, demand, capacity,
+                           iterations, time_limit, certify, alpha, seed, call = rlang::caller_env()) {
+  abort <- function(...) cli::cli_abort(..., call = call, .envir = parent.frame())
+  if (!is.numeric(certify) || length(certify) != 1L || is.na(certify) || certify < 0) abort("{.arg certify} must be a single non-negative number of seconds.")
+  if (!is.null(time_limit) && (!is.numeric(time_limit) || length(time_limit) != 1L || is.na(time_limit) || time_limit <= 0)) abort("{.arg time_limit} must be a positive number of seconds.")
+  if (!inherits(matrix, "fieldopt_matrix")) abort("{.arg matrix} must come from {.fn travel_matrix}.")
+  nm <- rownames(matrix)
+  if (inherits(units, "fieldopt_sample")) units <- units$unit[units$sampled]
+  idx <- function(v, what) {
+    if (is.character(v)) {
+      bad <- setdiff(v, nm)
+      if (length(bad)) abort("Unknown {what} {.val {bad}}.")
+      match(v, nm)
+    } else {
+      v <- as.integer(v)
+      if (any(is.na(v) | v < 1 | v > length(nm))) abort("{what} indices out of range.")
+      v
+    }
+  }
+  u <- idx(units, "units")
+  d <- idx(depot, "depot")
+  if (length(d) != 1L) abort("{.arg depot} must be a single unit.")
+  if (anyDuplicated(u)) abort("{.arg units} must be distinct.")
+  if (d %in% u) abort("The depot cannot be among the units to visit.")
+  for (v in c("iterations", "alpha")) if (!is.numeric(get(v)) || length(get(v)) != 1L) abort("{.arg {v}} must be a single number.")
+  check_seed(seed)
+  service <- service_vector(service_time, nm)
+  dem <- service_vector(demand, nm, arg = "demand")
+  if (!is.numeric(capacity) || length(capacity) != 1L || is.na(capacity) || capacity < 0) abort("{.arg capacity} must be a single non-negative number.")
+  heavy <- nm[u][dem[u] > capacity]
+  if (length(heavy)) abort("The demand of {.val {heavy}} exceeds {.arg capacity} = {capacity}.")
+  if (is.finite(max_length)) {
+    far <- nm[u][unclass(matrix)[d, u] + unclass(matrix)[u, d] + service[u] > max_length]
+    if (length(far)) {
+      abort(c("A route from {.val {nm[d]}} to {.val {far}} and back exceeds {.arg max_length} = {max_length}.",
+        i = "Raise {.arg max_length}, move the depot or drop {cli::qty(length(far))}{?this unit/these units}."
+      ))
+    }
+  }
+  if (is.finite(max_stops) && max_stops < 1) abort("{.arg max_stops} must be at least 1.")
+  list(nm = nm, u = u, d = d, service = service, demand = dem)
 }
 
 # Service time as a vector over the rows of the matrix (names `nm`).

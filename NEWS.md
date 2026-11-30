@@ -1,3 +1,47 @@
+# fieldopt 0.2.0
+
+* `route_callbacks()` routes the field work with call-backs: a visit
+  completes a unit with probability `contact_rate`, and the units left open
+  are visited again, up to `max_calls` calls, each call routed through the
+  units the previous one left (engine `fieldopt-core` 0.11.0). Outcomes are
+  simulated for planning or given as the field reported them. Hansen, Hurwitz
+  and Madow's extra square-root travel terms are reported next to the routed
+  travel. The cost model charges travel and routes on every call, `per_unit`
+  on every visit and `per_interview` only at the units completed.
+* `cost_variance_frontier()`, `routed_unit_cost()` and `routed_cost_curve()`
+  take `contact_rate` and `max_calls`: the cost is then that of all the
+  calls, and the variance is estimated from the units completed, with the
+  inclusion probabilities multiplied by the completion rate of each stratum.
+  `two_stage_design()` and `dual_frame_design()` take them too: their sample
+  sizes then count units **completed**, the cost curve is the routed cost of
+  completing them, and the result says how many units to select
+  (`n_selected`, `n_a_selected`).
+* `compromise_allocation()` allocates one budget among strata for several
+  study variables: the minimax allocation (smallest largest relative loss of
+  a variable against its own optimum), the minimum weighted sum of the
+  losses, or Cochran's average of the optimum allocations. It reports the
+  variance each variable attains, the variance it could have had alone, and
+  their ratio. `multivariate_allocation()` remains the tool when variance
+  targets are given and the budget is open.
+* `compromise_design()` is the compromise allocation with the stratum costs
+  taken from the routing: it routes samples of several allocations, fits the
+  cost surface `c0 + sum a_h n_h + b sqrt(n)`, allocates with the marginal
+  cost of each stratum and spends the budget at the routed cost.
+* `multivariate_allocation()` takes targets by domain: with `domain` (the
+  domain of each stratum) and `domain_cv` or `domain_variance`, every
+  variable gets a precision target in every domain (each region and the
+  whole), with the domain totals taken from the stratum means in `mean`.
+  `glance()` then has one row per target, with its domain and the
+  coefficient of variation attained.
+* `expected_hits()` is renamed `point_expected_hits()`: the bare name now
+  belongs to the selection term of the `chromy` package, and the two
+  clashed for the dual-frame user loading both. The old name remains as a
+  deprecated alias for one release.
+* Windows: the package links `libsynchronization`, which the standard
+  library of recent Rust toolchains needs on the `windows-gnu` target
+  (`WakeByAddressSingle`, `WaitOnAddress`); the installation failed at the
+  link step with those toolchains.
+
 # fieldopt 0.1.0
 
 * `cost_variance_frontier()` and everything built on it (`routed_unit_cost()`,

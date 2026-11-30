@@ -26,7 +26,9 @@ two_stage_design(
   max_stops = Inf,
   n_rep = 5,
   iterations = 100,
-  seed = 1
+  seed = 1,
+  contact_rate = 1,
+  max_calls = 1
 )
 }
 \arguments{
@@ -74,6 +76,15 @@ coordinates otherwise).}
 \item{iterations}{GRASP iterations per routing.}
 
 \item{seed}{Seed.}
+
+\item{contact_rate}{Probability that a visit completes a unit: a single
+number, or the name of a column of \code{frame} with one probability per
+unit. Below 1, the field work is routed with call-backs
+(\code{\link[=route_callbacks]{route_callbacks()}}).}
+
+\item{max_calls}{Maximum number of calls to a unit when \code{contact_rate} is
+below 1 (1 for no call-backs: the units not completed at the first
+visit are lost).}
 }
 \value{
 The final \code{fieldopt_two_stage} allocation, with \code{cost} the routed
@@ -81,7 +92,11 @@ cost \verb{G(n) + c2 n m}, and the extra elements \code{c1} (the marginal cost
 used), \code{c1_average} (\code{G(n)/n}), \code{cost_curve} (the routed points: \code{n},
 \code{cost_mean}, \code{cost_sd}), \code{cost_coef} (\code{c0}, \code{a}, \code{b}), \code{history} (one
 row per round: \code{round}, \code{c1}, \code{c1_average}, \code{n}, \code{m}, \code{cost},
-\code{variance_total}) and \code{converged}.
+\code{variance_total}) and \code{converged}. With call-backs (\code{contact_rate}
+below 1), \code{n} counts the primary units \strong{completed}, the cost curve is
+the routed cost of completing them (every call included), and the
+result also has \code{completion} (expected share of the units selected
+that is completed after \code{max_calls}) and \code{n_selected} (\code{n / completion}, the units to select).
 }
 \description{
 \code{\link[=two_stage_allocation]{two_stage_allocation()}} needs the cost \code{c1} of visiting a primary unit,

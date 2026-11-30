@@ -270,7 +270,7 @@ probability 0.2, and otherwise falls on non-agricultural land.</p>
 value of every hit by the expected number of hits of that establishment
 under the design, which depends on the cells it spans, their inclusion
 probabilities and their point densities.</p>
-<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a>eh <span class="ot">&lt;-</span> <span class="fu">expected_hits</span>(areas, cells_s, <span class="at">points_per_cell =</span> ppc, <span class="at">cell_size =</span> <span class="dv">1</span>)</span>
+<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a>eh <span class="ot">&lt;-</span> <span class="fu">point_expected_hits</span>(areas, cells_s, <span class="at">points_per_cell =</span> ppc, <span class="at">cell_size =</span> <span class="dv">1</span>)</span>
 <span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a>hits <span class="ot">&lt;-</span> hits <span class="sc">|&gt;</span> <span class="fu">left_join</span>(eh <span class="sc">|&gt;</span> <span class="fu">select</span>(establishment, expected_hits), <span class="at">by =</span> <span class="st">&quot;establishment&quot;</span>)</span>
 <span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a><span class="fu">point_estimator</span>(hits, cells_s)</span>
 <span id="cb5-4"><a href="#cb5-4" tabindex="-1"></a><span class="co">#&gt; # A tibble: 1 × 11</span></span>

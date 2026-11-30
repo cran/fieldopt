@@ -70,6 +70,25 @@ cube_rs <- function(x, p, pi, seed) .Call(wrap__cube_rs, x, p, pi, seed)
 #' @noRd
 allocate_multi_rs <- function(size, cost, sd, targets) .Call(wrap__allocate_multi_rs, size, cost, sd, targets)
 
+#' Compromise allocation within a budget: `sd` is H x J row-major, `weights`
+#' one per variable (or none), `criterion` is "minimax", "weighted" or "average".
+#' @noRd
+allocate_compromise_rs <- function(size, cost, sd, budget, weights, criterion) .Call(wrap__allocate_compromise_rs, size, cost, sd, budget, weights, criterion)
+
+#' Call (1-based) that completes each unit, 0 for never, drawn from the
+#' contact probabilities.
+#' @noRd
+simulate_calls_rs <- function(contact, max_calls, seed) .Call(wrap__simulate_calls_rs, contact, max_calls, seed)
+
+#' Multipliers of the closed form of Hansen, Hurwitz and Madow for call-backs.
+#' @noRd
+callback_factors_rs <- function(contact, max_calls) .Call(wrap__callback_factors_rs, contact, max_calls)
+
+#' Routing of the calls: as `route_rs`, with `completed_at` the call that
+#' completes each unit (0 for never). Returns one routing result per call.
+#' @noRd
+route_calls_rs <- function(matrix, n, depots, routes_available, fixed_cost, units, service, demand, max_length, max_stops, capacity, iterations, time_limit, certify, alpha, seed, completed_at, max_calls) .Call(wrap__route_calls_rs, matrix, n, depots, routes_available, fixed_cost, units, service, demand, max_length, max_stops, capacity, iterations, time_limit, certify, alpha, seed, completed_at, max_calls)
+
 #' Version of the engine crate.
 #' @noRd
 core_version_rs <- function() .Call(wrap__core_version_rs)

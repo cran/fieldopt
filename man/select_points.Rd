@@ -40,7 +40,7 @@ For an area frame of square cells (segments) selected with \code{\link[=select_u
 draws \code{points_per_cell} uniform random points inside each sampled cell. In
 the field, each point identifies the field (and so the establishment) it
 falls on; an establishment can be hit several times. The point density of
-a cell, \code{pi * points / area}, is what \code{\link[=expected_hits]{expected_hits()}} and
+a cell, \code{pi * points / area}, is what \code{\link[=point_expected_hits]{point_expected_hits()}} and
 \code{\link[=point_estimator]{point_estimator()}} need.
 }
 \examples{

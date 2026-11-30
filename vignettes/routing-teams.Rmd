@@ -264,6 +264,58 @@ cal$summary
 #> 2 base2     3     1      1           1              6 TRUE
 ```
 
+## Call-backs
+
+A visit does not always complete a unit: nobody is at the farm, or the gate
+is locked that day. The unit is visited again, and again if need be, up to a
+maximum number of calls. `route_callbacks()` routes every call through the
+units the previous one left open. The outcomes are simulated from a contact
+rate, for planning; during the field work, `outcomes` takes what the teams
+reported instead.
+
+
+``` r
+cb <- route_callbacks(
+  m,
+  units = s, depot = "depot", contact_rate = 0.6, max_calls = 3,
+  max_length = 100, cost_model = model
+)
+cb
+#> 
+#> ── Field routes with call-backs ────────────────────────────────────────────────
+#> 18 units from "depot", at most 3 calls (simulated outcomes): 27 visits, 16
+#> completed (88.9%), total travel 604.8 km.
+#> Call 1: 18 visited, 12 completed, 4 routes, travel 354.8, gap 87% to the lower
+#> bound.
+#> Call 2: 6 visited, 3 completed, 2 routes, travel 169.2, proven optimal.
+#> Call 3: 3 visited, 1 completed, 1 route, travel 80.74, proven optimal.
+#> Travel is 1.7 times that of the first call (Hansen, Hurwitz and Madow's
+#> square-root terms give 2.03; visits are 1.5 per unit).
+#> Cost (BRL): travel 1089 + routes 0 + visits 1080 + interviews 1152 = 3321.
+cb$calls
+#> # A tibble: 3 × 9
+#>    call visited completed  open routes  travel lower_bound     gap    cost
+#>   <int>   <int>     <int> <int>  <int>   <dbl>       <dbl>   <dbl>   <dbl>
+#> 1     1      18        12     6      4 354.83      189.75  0.86997 2222.7 
+#> 2     2       6         3     3      2 169.24      169.24  0        760.63
+#> 3     3       3         1     2      1  80.740      80.740 0        337.33
+autoplot(cb)
+```
+
+![Figure of the chunk callbacks](figures/routing-teams-callbacks-1.png)
+
+The second call visits fewer units, but they are scattered over the same
+territory, so its travel falls much less than its number of visits. Hansen,
+Hurwitz and Madow (1953) wrote this as one more square-root term per call,
+`sqrt(q n)` for the share `q` left open; the routing measures it on the
+actual units, with the trips from the depot and the daily limit. The cost
+model charges travel on every call, the visit cost on every visit, and the
+interviews only where the unit was completed.
+
+For planning, `cost_variance_frontier()`, `routed_cost_curve()`,
+`two_stage_design()` and `dual_frame_design()` take the same `contact_rate`
+and `max_calls`, and the cost they report includes the call-backs.
+
 ## The solver and how good it is
 
 Instances of up to 13 units are solved exactly, by dynamic programming over
